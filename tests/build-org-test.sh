@@ -51,11 +51,12 @@ fi
 
 printf 'ok - export propagates Emacs failures\n'
 
-mkdir -p "$fixture/home/.config/emacs/.local/straight/build-30.2/fake"
-cat > "$fixture/home/.config/emacs/.local/straight/build-30.2/fake/ox-hugo.el" <<'EOF'
+emacs_ver=$(${EMACS:-emacs} --batch --eval '(princ emacs-version)')
+mkdir -p "$fixture/home/.config/emacs/.local/straight/build-$emacs_ver/fake"
+cat > "$fixture/home/.config/emacs/.local/straight/build-$emacs_ver/fake/ox-hugo.el" <<'EOF'
 (provide 'ox-hugo)
 EOF
-cat > "$fixture/home/.config/emacs/.local/straight/build-30.2/fake/ox-zola.el" <<'EOF'
+cat > "$fixture/home/.config/emacs/.local/straight/build-$emacs_ver/fake/ox-zola.el" <<'EOF'
 (defun ox-zola-export-to-md ()
   (error "forced export failure"))
 (provide 'ox-zola)
@@ -114,5 +115,38 @@ if output=$(cd "$fixture" && sh scripts/build-org.sh --check 2>&1); then
     printf 'expected forbidden posts failure, got success:\n%s\n' "$output" >&2
     exit 1
 fi
+rm -rf "$fixture/content/posts"
 
 printf 'ok - check rejects posts directory under POSIX sh\n'
+
+mkdir -p "$fixture/content/notes"
+cat > "$fixture/content/notes/ext-md.org" <<'EOF'
+#+TITLE: External Markdown Link
+#+DATE: 2026-12-12
+#+ZOLA_SECTION: notes
+
+See [[https://github.com/llvm/llvm-project/blob/main/mlir/Maintainers.md][Maintainers.md]].
+EOF
+
+if ! output=$(cd "$fixture" && sh scripts/build-org.sh --lint 2>&1); then
+    printf 'expected external .md link to pass lint, got:\n%s\n' "$output" >&2
+    exit 1
+fi
+
+printf 'ok - lint allows external http(s) .md links\n'
+
+cat > "$fixture/content/notes/local-md.org" <<'EOF'
+#+TITLE: Local Markdown Link
+#+DATE: 2026-12-12
+#+ZOLA_SECTION: notes
+
+See [[https://example.com/README.md][README]] and [[file:other.md][Other]].
+EOF
+
+if output=$(cd "$fixture" && sh scripts/build-org.sh --lint 2>&1); then
+    printf 'expected local .md link failure, got success:\n%s\n' "$output" >&2
+    exit 1
+fi
+rm -rf "$fixture/content/notes"
+
+printf 'ok - lint still rejects local .md cross-reference links\n'

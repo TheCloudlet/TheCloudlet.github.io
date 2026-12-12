@@ -134,7 +134,22 @@ if grep -q "^#+ZOLA_EXTRA_" "$org"; then
     lint_err "$org — unsupported ZOLA_EXTRA_ keyword (use ZOLA_CUSTOM_FRONT_MATTER)"
 fi
 
-        bad_links=$(grep -n "\[\[.*\.md\]" "$org" 2>/dev/null | grep -v "@/" || true)
+        # Local .md cross-reference links (should use [[file:other.org][text]]).
+        # Inspect each link individually so external http(s)://.../*.md URLs pass
+        # while a local .md link on the same line is still caught.
+        bad_links=$(awk '
+            {
+                line = $0
+                while (match(line, /\[\[[^]]+\.md\]/)) {
+                    link = substr(line, RSTART + 2, RLENGTH - 3)
+                    if (link !~ /^(@\/|https?:\/\/)/) {
+                        print NR ": " $0
+                        break
+                    }
+                    line = substr(line, RSTART + RLENGTH)
+                }
+            }
+        ' "$org" 2>/dev/null || true)
         if [ -n "$bad_links" ]; then
             lint_err "$org — .md cross-reference link (use [[file:other.org][text]] instead)"
             echo "$bad_links" | sed 's/^/     /'
